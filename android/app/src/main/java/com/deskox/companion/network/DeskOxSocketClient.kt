@@ -12,7 +12,9 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -21,6 +23,7 @@ import okhttp3.WebSocketListener
 import org.json.JSONObject
 import java.util.UUID
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.min
 import kotlin.math.pow
 
@@ -42,7 +45,8 @@ data class ChatMessage(
 
 /**
  * OkHttp WebSocket client speaking Desk Ox Wire Protocol v1 (deskox/1).
- * Handles encrypted pairing, SAS verification, mutual authentication, auto-reconnect, and RTT pings.
+ * Handles encrypted pairing, SAS verification, mutual authentication, thread-safe anti-replay
+ * sequence counters, heartbeat timeout detection, DHCP IP updates, and automatic reconnection.
  */
 class DeskOxSocketClient(
     private val store: PairedHostStore,
@@ -51,9 +55,11 @@ class DeskOxSocketClient(
     private val httpClient = OkHttpClient.Builder()
         .pingInterval(15, TimeUnit.SECONDS)
         .connectTimeout(8, TimeUnit.SECONDS)
+        .readTimeout(0, TimeUnit.MILLISECONDS)
         .build()
 
     private val identity: LocalIdentity = DeskOxCrypto.loadOrCreateIdentity()
+    private val sendLock = Any()
 
     private val _state = MutableStateFlow(ConnectionState.DISCONNECTED)
     val state: StateFlow<ConnectionState> = _state
@@ -72,47 +78,139 @@ class DeskOxSocketClient(
 
     val localFingerprint: String get() = identity.fingerprint
 
+    @Volatile
     private var webSocket: WebSocket? = null
+    @Volatile
     private var sessionKey: ByteArray? = null
+    @Volatile
     private var sendSeq = 0
+    @Volatile
     private var recvSeq = 0
+    @Volatile
+    private var lastAliveAtMs = 0L
+    @Volatile
     private var manualDisconnect = false
+    private val connectionGeneration = AtomicLong(0L)
     private var reconnectAttempt = 0
     private var reconnectJob: Job? = null
+    private var heartbeatJob: Job? = null
 
-    fun startPairing(wsUrl: String, pairingCode: String) {
+    fun normalizeHostWsUrl(rawInput: String, defaultPort: Int = DEFAULT_WS_PORT): String? {
+        val trimmed = rawInput.trim()
+        if (trimmed.isEmpty()) return null
+
+        val candidate = when {
+            trimmed.startsWith("ws://", ignoreCase = true) || trimmed.startsWith("wss://", ignoreCase = true) -> trimmed
+            trimmed.startsWith("http://", ignoreCase = true) -> "ws://${trimmed.substring(7)}"
+            trimmed.startsWith("https://", ignoreCase = true) -> "wss://${trimmed.substring(8)}"
+            trimmed.contains("/") -> "ws://$trimmed"
+            trimmed.contains(":") -> "ws://$trimmed/ws/device"
+            else -> "ws://$trimmed:$defaultPort/ws/device"
+        }
+
+        val httpEquivalent = when {
+            candidate.startsWith("ws://", ignoreCase = true) -> "http://${candidate.substring(5)}"
+            candidate.startsWith("wss://", ignoreCase = true) -> "https://${candidate.substring(6)}"
+            else -> return null
+        }
+
+        val parsed = httpEquivalent.toHttpUrlOrNull() ?: return null
+        if (parsed.host.isBlank()) return null
+
+        val scheme = if (candidate.startsWith("wss://", ignoreCase = true)) "wss" else "ws"
+        val normalizedPath = if (parsed.encodedPath == "/" || parsed.encodedPath.isBlank()) "/ws/device" else parsed.encodedPath
+        val hostPart = if (parsed.host.contains(":") && !parsed.host.startsWith("[")) "[${parsed.host}]" else parsed.host
+        return "$scheme://$hostPart:${parsed.port}$normalizedPath"
+    }
+
+    fun startPairing(rawHostInput: String, pairingCode: String) {
+        val wsUrl = normalizeHostWsUrl(rawHostInput)
+        if (wsUrl == null) {
+            _lastError.value = "Enter a valid host IP (e.g. 192.168.1.42) or ws:// URL."
+            _state.value = ConnectionState.ERROR
+            return
+        }
         val cleanCode = pairingCode.filter { it.isDigit() }
         if (cleanCode.length != 6) {
             _lastError.value = "Enter the 6-digit pairing code displayed on Desk Ox."
+            _state.value = ConnectionState.ERROR
             return
         }
+        reconnectAttempt = 0
         connect(wsUrl = wsUrl, mode = "pair", expectedHost = null, pairingCode = cleanCode)
     }
 
-    fun reconnectIfPaired() {
+    /**
+     * Reconnects to the saved paired host. If [overrideHostInput] is provided, updates the
+     * target WebSocket endpoint while still strictly pinning the saved host ECDSA public key.
+     */
+    fun reconnectIfPaired(overrideHostInput: String? = null, userInitiated: Boolean = false) {
         val host = store.getPairedHost() ?: return
-        if (_state.value == ConnectionState.CONNECTED || _state.value == ConnectionState.CONNECTING) return
-        connect(wsUrl = host.wsUrl, mode = "reconnect", expectedHost = host, pairingCode = null)
+        if (!userInitiated && (
+                _state.value == ConnectionState.CONNECTED ||
+                    _state.value == ConnectionState.CONNECTING ||
+                    _state.value == ConnectionState.AWAITING_APPROVAL
+                )
+        ) {
+            return
+        }
+
+        val targetUrl = if (!overrideHostInput.isNullOrBlank()) {
+            normalizeHostWsUrl(overrideHostInput) ?: run {
+                _lastError.value = "Enter a valid host IP or ws:// URL."
+                _state.value = ConnectionState.ERROR
+                return
+            }
+        } else {
+            host.wsUrl
+        }
+
+        if (userInitiated) reconnectAttempt = 0
+        connect(wsUrl = targetUrl, mode = "reconnect", expectedHost = host, pairingCode = null)
+    }
+
+    fun onNetworkLost() {
+        if (_state.value == ConnectionState.DISCONNECTED) return
+        DiagnosticLogger.warn("Wi-Fi network lost; closing active socket for reconnect")
+        val old = webSocket
+        webSocket = null
+        sessionKey = null
+        stopHeartbeatMonitor()
+        _rttMs.value = null
+        old?.cancel()
+        scheduleReconnectIfNeeded()
     }
 
     fun disconnect(userInitiated: Boolean = true) {
+        connectionGeneration.incrementAndGet()
         manualDisconnect = userInitiated
         reconnectJob?.cancel()
         reconnectJob = null
+        stopHeartbeatMonitor()
+        if (userInitiated) reconnectAttempt = 0
+
+        val activeWs = webSocket
         if (userInitiated && _state.value == ConnectionState.CONNECTED) {
             sendEncrypted(JSONObject().put("kind", "disconnect").put("reason", "Disconnected by Android companion"))
         }
-        webSocket?.close(1000, "Client closing")
+
+        // Detach before closing so asynchronous onClosed/onFailure callbacks ignore the stale socket
         webSocket = null
         sessionKey = null
-        _state.value = ConnectionState.DISCONNECTED
+        activeWs?.close(1000, "Client closing")
+        _rttMs.value = null
+        if (userInitiated) {
+            _state.value = ConnectionState.DISCONNECTED
+        }
     }
 
     fun unpair() {
         disconnect(userInitiated = true)
         store.clearPairedHost()
+        reconnectAttempt = 0
         _sasCode.value = null
         _rttMs.value = null
+        _lastError.value = null
         _messages.value = emptyList()
         DiagnosticLogger.warn("Unpaired saved Desk Ox host")
     }
@@ -121,14 +219,16 @@ class DeskOxSocketClient(
         val trimmed = text.trim()
         if (trimmed.isEmpty() || _state.value != ConnectionState.CONNECTED) return
         val id = UUID.randomUUID().toString()
-        sendEncrypted(
+        val ok = sendEncrypted(
             JSONObject()
                 .put("kind", "chat")
                 .put("id", id)
                 .put("text", trimmed)
                 .put("sentAt", java.time.Instant.now().toString()),
         )
-        _messages.value = (_messages.value + ChatMessage(id, false, trimmed, System.currentTimeMillis())).takeLast(100)
+        if (ok) {
+            _messages.value = (_messages.value + ChatMessage(id, false, trimmed, System.currentTimeMillis())).takeLast(100)
+        }
     }
 
     fun sendPing() {
@@ -139,6 +239,31 @@ class DeskOxSocketClient(
                 .put("id", UUID.randomUUID().toString())
                 .put("sentAt", System.currentTimeMillis()),
         )
+    }
+
+    private fun startHeartbeatMonitor(activeWs: WebSocket) {
+        stopHeartbeatMonitor()
+        lastAliveAtMs = System.currentTimeMillis()
+        heartbeatJob = scope.launch(Dispatchers.IO) {
+            while (isActive && webSocket === activeWs && _state.value == ConnectionState.CONNECTED) {
+                delay(HEARTBEAT_INTERVAL_MS)
+                if (webSocket !== activeWs || _state.value != ConnectionState.CONNECTED) break
+
+                val silentMs = System.currentTimeMillis() - lastAliveAtMs
+                if (silentMs > HEARTBEAT_TIMEOUT_MS) {
+                    DiagnosticLogger.warn("Host heartbeat timed out after ${silentMs / 1000}s; reconnecting")
+                    _lastError.value = "Host stopped responding — reconnecting…"
+                    activeWs.cancel()
+                    break
+                }
+                sendPing()
+            }
+        }
+    }
+
+    private fun stopHeartbeatMonitor() {
+        heartbeatJob?.cancel()
+        heartbeatJob = null
     }
 
     private fun connect(
@@ -159,9 +284,12 @@ class DeskOxSocketClient(
 
         val ephemeral = DeskOxCrypto.generateEphemeralEcdh()
         val clientNonce = DeskOxCrypto.generateNonceBase64(32)
-        sendSeq = 0
-        recvSeq = 0
+        synchronized(sendLock) {
+            sendSeq = 0
+            recvSeq = 0
+        }
         var candidateHost: PairedHost? = expectedHost
+        var terminalError = false
 
         val request = try {
             Request.Builder().url(wsUrl).build()
@@ -173,10 +301,12 @@ class DeskOxSocketClient(
         }
 
         DiagnosticLogger.info("Connecting to $wsUrl ($mode)")
-        webSocket = httpClient.newWebSocket(
+        val attemptId = connectionGeneration.incrementAndGet()
+        val newSocket = httpClient.newWebSocket(
             request,
             object : WebSocketListener() {
                 override fun onOpen(ws: WebSocket, response: Response) {
+                    if (connectionGeneration.get() != attemptId) return
                     val hello = JSONObject()
                         .put("type", "hello")
                         .put("protocol", "deskox/1")
@@ -196,6 +326,7 @@ class DeskOxSocketClient(
                 }
 
                 override fun onMessage(ws: WebSocket, text: String) {
+                    if (connectionGeneration.get() != attemptId) return
                     try {
                         val frame = JSONObject(text)
                         when (frame.optString("type")) {
@@ -205,7 +336,8 @@ class DeskOxSocketClient(
                                 _lastError.value = msg
                                 _state.value = ConnectionState.ERROR
                                 DiagnosticLogger.error("Host rejected connection ($code): $msg")
-                                if (code == "UNPAIRED_DEVICE" || code == "INVALID_PAIRING_CODE") {
+                                if (code in TERMINAL_ERROR_CODES) {
+                                    terminalError = true
                                     manualDisconnect = true
                                 }
                             }
@@ -219,6 +351,7 @@ class DeskOxSocketClient(
                                 val hostName = frame.getString("hostName")
 
                                 if (mode == "reconnect" && expectedHost != null && serverPub != expectedHost.identityPubKey) {
+                                    terminalError = true
                                     manualDisconnect = true
                                     _lastError.value = "Host identity key mismatch — refusing connection."
                                     _state.value = ConnectionState.ERROR
@@ -235,6 +368,7 @@ class DeskOxSocketClient(
                                     clientIdentityPub = identity.publicKeySpkiBase64,
                                 )
                                 if (!DeskOxCrypto.verifyTranscriptP1363(serverPub, serverTranscript, serverSig)) {
+                                    terminalError = true
                                     manualDisconnect = true
                                     _lastError.value = "Host signature verification failed."
                                     _state.value = ConnectionState.ERROR
@@ -279,44 +413,74 @@ class DeskOxSocketClient(
 
                             "enc" -> {
                                 val key = sessionKey ?: return
-                                val seq = frame.getInt("seq")
-                                if (seq <= recvSeq) return
+                                val seq = frame.optInt("seq", -1)
+                                if (seq <= recvSeq) {
+                                    DiagnosticLogger.warn("Ignored out-of-order/replayed frame seq=$seq (last=$recvSeq)")
+                                    return
+                                }
                                 val payload = DeskOxCrypto.decryptEnvelope(key, "s2c", frame)
                                 recvSeq = seq
-                                handleAppPayload(payload, candidateHost)
+                                lastAliveAtMs = System.currentTimeMillis()
+                                handleAppPayload(ws, payload, candidateHost)
                             }
                         }
                     } catch (e: Exception) {
+                        terminalError = true
                         _lastError.value = e.message ?: "Protocol error"
                         _state.value = ConnectionState.ERROR
                         DiagnosticLogger.error("WebSocket frame error: ${e.message}")
+                        ws.close(4002, "Frame error")
                     }
                 }
 
                 override fun onFailure(ws: WebSocket, t: Throwable, response: Response?) {
-                    sessionKey = null
+                    if (connectionGeneration.get() != attemptId) return
                     webSocket = null
-                    DiagnosticLogger.warn("Connection lost: ${t.message ?: "Network error"}")
-                    scheduleReconnectIfNeeded()
+                    sessionKey = null
+                    stopHeartbeatMonitor()
+                    _rttMs.value = null
+                    val reason = t.message ?: "Network error"
+                    _lastError.value = reason
+                    DiagnosticLogger.warn("Connection lost: $reason")
+                    if (terminalError) {
+                        _state.value = ConnectionState.ERROR
+                    } else {
+                        scheduleReconnectIfNeeded()
+                    }
                 }
 
                 override fun onClosed(ws: WebSocket, code: Int, reason: String) {
-                    sessionKey = null
+                    if (connectionGeneration.get() != attemptId) return
                     webSocket = null
-                    DiagnosticLogger.info("Socket closed (code $code)")
-                    scheduleReconnectIfNeeded()
+                    sessionKey = null
+                    stopHeartbeatMonitor()
+                    _rttMs.value = null
+                    DiagnosticLogger.info("Socket closed (code $code${if (reason.isNotBlank()) ": $reason" else ""})")
+                    if (terminalError) {
+                        _state.value = ConnectionState.ERROR
+                    } else {
+                        scheduleReconnectIfNeeded()
+                    }
                 }
             },
         )
+        if (connectionGeneration.get() == attemptId) {
+            webSocket = newSocket
+        } else {
+            newSocket.close(1000, "Superseded")
+        }
     }
 
-    private fun handleAppPayload(payload: JSONObject, candidateHost: PairedHost?) {
+    private fun handleAppPayload(activeWs: WebSocket, payload: JSONObject, candidateHost: PairedHost?) {
         when (payload.optString("kind")) {
             "auth_ok" -> {
                 reconnectAttempt = 0
-                if (candidateHost != null) store.savePairedHost(candidateHost)
+                if (candidateHost != null) {
+                    store.savePairedHost(candidateHost)
+                }
                 _state.value = ConnectionState.CONNECTED
                 _lastError.value = null
+                startHeartbeatMonitor(activeWs)
                 DiagnosticLogger.info("Encrypted session established with ${payload.optString("hostName")}")
             }
 
@@ -355,32 +519,54 @@ class DeskOxSocketClient(
 
             "disconnect" -> {
                 manualDisconnect = true
+                stopHeartbeatMonitor()
                 _state.value = ConnectionState.DISCONNECTED
                 DiagnosticLogger.info("Host closed session: ${payload.optString("reason")}")
             }
         }
     }
 
-    private fun sendEncrypted(payload: JSONObject) {
-        val ws = webSocket ?: return
-        val key = sessionKey ?: return
-        sendSeq += 1
-        val env = DeskOxCrypto.encryptEnvelope(key, "c2s", sendSeq, payload)
-        ws.send(env.toString())
+    private fun sendEncrypted(payload: JSONObject): Boolean = synchronized(sendLock) {
+        val ws = webSocket ?: return false
+        val key = sessionKey ?: return false
+        return try {
+            sendSeq += 1
+            val env = DeskOxCrypto.encryptEnvelope(key, "c2s", sendSeq, payload)
+            ws.send(env.toString())
+        } catch (e: Exception) {
+            DiagnosticLogger.error("Failed to send encrypted frame: ${e.message}")
+            false
+        }
     }
 
     private fun scheduleReconnectIfNeeded() {
         if (manualDisconnect || !store.autoReconnect || store.getPairedHost() == null) {
-            _state.value = ConnectionState.DISCONNECTED
+            if (_state.value != ConnectionState.ERROR) {
+                _state.value = ConnectionState.DISCONNECTED
+            }
             return
         }
         if (reconnectJob?.isActive == true) return
         val delayMs = min(1500.0 * 1.6.pow(reconnectAttempt), 15_000.0).toLong()
         reconnectAttempt += 1
         _state.value = ConnectionState.RECONNECTING
+        DiagnosticLogger.info("Scheduling reconnect attempt #$reconnectAttempt in ${delayMs}ms")
         reconnectJob = scope.launch(Dispatchers.IO) {
             delay(delayMs)
             reconnectIfPaired()
         }
+    }
+
+    companion object {
+        const val DEFAULT_WS_PORT = 44700
+        private const val HEARTBEAT_INTERVAL_MS = 10_000L
+        private const val HEARTBEAT_TIMEOUT_MS = 35_000L
+        private val TERMINAL_ERROR_CODES = setOf(
+            "UNPAIRED_DEVICE",
+            "INVALID_PAIRING_CODE",
+            "PAIRING_CLOSED",
+            "AUTH_SIGNATURE_INVALID",
+            "PROTOCOL_MISMATCH",
+        )
     }
 }

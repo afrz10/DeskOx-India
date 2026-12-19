@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Build
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
+import java.security.GeneralSecurityException
 
 data class PairedHost(
     val hostId: String,
@@ -14,14 +15,25 @@ data class PairedHost(
 )
 
 class PairedHostStore(context: Context) {
-    private val masterKey = MasterKey.Builder(context)
-        .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
-        .build()
+    private val appContext = context.applicationContext
+    private val prefs = createEncryptedPrefs()
 
-    private val prefs = EncryptedSharedPreferences.create(
-        context,
-        "deskox_secure_prefs",
-        masterKey,
+    private fun createEncryptedPrefs() = try {
+        buildEncryptedPrefs()
+    } catch (e: GeneralSecurityException) {
+        // Keystore key invalidated (e.g. backup restore or device security reset).
+        // Never fall back to plaintext SharedPreferences — reset encrypted store so user can re-pair safely.
+        DiagnosticLogger.error("Encrypted store key invalidated (${e.javaClass.simpleName}); resetting paired host store")
+        appContext.deleteSharedPreferences(PREFS_NAME)
+        buildEncryptedPrefs()
+    }
+
+    private fun buildEncryptedPrefs() = EncryptedSharedPreferences.create(
+        appContext,
+        PREFS_NAME,
+        MasterKey.Builder(appContext)
+            .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
+            .build(),
         EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
         EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
     )
@@ -34,6 +46,16 @@ class PairedHostStore(context: Context) {
             .putString("identity_pub", host.identityPubKey)
             .putString("fingerprint", host.fingerprint)
             .apply()
+    }
+
+    /**
+     * Updates the WebSocket endpoint URL (e.g. after Windows laptop DHCP IP changes)
+     * while preserving the pinned host ECDSA identity public key and fingerprint.
+     */
+    fun updateHostWsUrl(wsUrl: String): Boolean {
+        val current = getPairedHost() ?: return false
+        savePairedHost(current.copy(wsUrl = wsUrl))
+        return true
     }
 
     fun getPairedHost(): PairedHost? {
@@ -66,4 +88,8 @@ class PairedHostStore(context: Context) {
     var deviceName: String
         get() = prefs.getString("device_name", null) ?: "${Build.MANUFACTURER} ${Build.MODEL}".trim()
         set(value) = prefs.edit().putString("device_name", value.take(36)).apply()
+
+    companion object {
+        private const val PREFS_NAME = "deskox_secure_prefs"
+    }
 }

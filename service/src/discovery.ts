@@ -5,66 +5,94 @@ export const DISCOVERY_PORT = 44701;
 const DISCOVERY_QUERY = 'DESK_OX_DISCOVER_V1';
 
 export interface DiscoveryResponder {
+  port: number;
+  isListening: () => boolean;
   stop: () => void;
 }
 
 /**
  * Responds to LAN UDP discovery broadcasts from the Desk Ox Android app.
- * Returns null gracefully in restricted cloud/container environments.
+ * Binds explicitly to 0.0.0.0 so IPv4 broadcasts are received reliably on Windows.
  */
 export function startDiscoveryResponder(options: {
   hostId: string;
-  hostName: string;
+  getHostName: () => string;
   hostFingerprint: string;
   wsPort: number;
+  discoveryPort?: number;
   logger: DiagnosticLogger;
 }): DiscoveryResponder {
+  const port = options.discoveryPort ?? DISCOVERY_PORT;
   const socket = dgram.createSocket({ type: 'udp4', reuseAddr: true });
+  let listening = false;
+  let closed = false;
 
-  socket.on('error', (err) => {
-    options.logger.warn('discovery', 'udp_error', `LAN discovery socket unavailable: ${err.message}`);
+  const safeClose = () => {
+    if (closed) return;
+    closed = true;
+    listening = false;
     try {
       socket.close();
     } catch {
-      // Ignore close error
+      // Already closed
     }
+  };
+
+  socket.on('error', (err) => {
+    options.logger.warn('discovery', 'udp_error', `LAN discovery socket unavailable on UDP ${port}: ${err.message}`);
+    safeClose();
+  });
+
+  socket.on('close', () => {
+    listening = false;
+    closed = true;
   });
 
   socket.on('message', (msg, rinfo) => {
     const text = msg.toString('utf8').trim();
     if (text !== DISCOVERY_QUERY) return;
+
     const response = JSON.stringify({
       type: 'DESK_OX_HOST_V1',
+      protocol: 'deskox/1',
       hostId: options.hostId,
-      hostName: options.hostName,
+      hostName: options.getHostName(),
       fingerprint: options.hostFingerprint,
       port: options.wsPort,
       path: '/ws/device',
     });
-    socket.send(Buffer.from(response, 'utf8'), rinfo.port, rinfo.address, () => {});
+
+    socket.send(Buffer.from(response, 'utf8'), rinfo.port, rinfo.address, (err) => {
+      if (err) {
+        options.logger.warn(
+          'discovery',
+          'udp_reply_failed',
+          `Failed to reply to discovery probe from ${rinfo.address}:${rinfo.port}: ${err.message}`,
+        );
+      }
+    });
   });
 
   try {
-    socket.bind(DISCOVERY_PORT, () => {
+    socket.bind(port, '0.0.0.0', () => {
+      if (closed) return;
+      listening = true;
       try {
         socket.setBroadcast(true);
       } catch {
-        // Ignore broadcast flag errors
+        // Ignore broadcast flag errors in restricted environments
       }
-      options.logger.info('discovery', 'udp_listening', `LAN discovery responder listening on UDP ${DISCOVERY_PORT}`);
+      options.logger.info('discovery', 'udp_listening', `LAN discovery responder listening on UDP 0.0.0.0:${port}`);
     });
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
-    options.logger.warn('discovery', 'udp_bind_failed', `Could not bind UDP ${DISCOVERY_PORT}: ${message}`);
+    options.logger.warn('discovery', 'udp_bind_failed', `Could not bind UDP ${port}: ${message}`);
+    safeClose();
   }
 
   return {
-    stop: () => {
-      try {
-        socket.close();
-      } catch {
-        // Already closed
-      }
-    },
+    port,
+    isListening: () => listening,
+    stop: safeClose,
   };
 }

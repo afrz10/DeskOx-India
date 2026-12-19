@@ -9,6 +9,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import android.os.IBinder
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -44,6 +45,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -172,7 +174,7 @@ private fun CompanionRoot(
         when (selectedTab) {
             0 -> ConnectionTab(service)
             1 -> PreferencesTab(service)
-            2 -> PermissionsTab(notificationsGranted, onRequestNotifications)
+            2 -> PermissionsTab(service, notificationsGranted, onRequestNotifications)
             3 -> LogsTab()
         }
     }
@@ -187,8 +189,9 @@ private fun ConnectionTab(service: DeskOxConnectionService) {
     val messages by service.client.messages.collectAsState()
     val pairedHost = remember(state) { service.store.getPairedHost() }
 
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var wsUrl by remember { mutableStateOf(pairedHost?.wsUrl ?: "ws://192.168.1.10:44700/ws/device") }
+    var wsUrl by remember(pairedHost?.wsUrl) { mutableStateOf(pairedHost?.wsUrl ?: "192.168.1.10") }
     var pairingCode by remember { mutableStateOf("") }
     var draft by remember { mutableStateOf("") }
     var discovered by remember { mutableStateOf<List<DiscoveredHost>>(emptyList()) }
@@ -239,7 +242,7 @@ private fun ConnectionTab(service: DeskOxConnectionService) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (pairedHost != null && state != ConnectionState.CONNECTED) {
                         Button(
-                            onClick = { service.client.reconnectIfPaired() },
+                            onClick = { service.client.reconnectIfPaired(wsUrl.takeIf { it.isNotBlank() }, userInitiated = true) },
                             colors = ButtonDefaults.buttonColors(containerColor = OxColors.Accent),
                         ) {
                             Text("Reconnect")
@@ -272,7 +275,7 @@ private fun ConnectionTab(service: DeskOxConnectionService) {
                         onClick = {
                             scanning = true
                             scope.launch {
-                                discovered = LanDiscoveryClient.discover()
+                                discovered = LanDiscoveryClient.discover(context)
                                 scanning = false
                             }
                         },
@@ -287,7 +290,8 @@ private fun ConnectionTab(service: DeskOxConnectionService) {
                     OutlinedTextField(
                         value = wsUrl,
                         onValueChange = { wsUrl = it },
-                        label = { Text("Host WebSocket URL") },
+                        label = { Text("Host IP or WebSocket URL") },
+                        placeholder = { Text("192.168.1.42 or ws://192.168.1.42:44700/ws/device") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
@@ -318,6 +322,15 @@ private fun ConnectionTab(service: DeskOxConnectionService) {
                         .padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
+                    if (state != ConnectionState.CONNECTED) {
+                        OutlinedTextField(
+                            value = wsUrl,
+                            onValueChange = { wsUrl = it },
+                            label = { Text("Update Host IP (if DHCP changed)") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
                     Text("Encrypted Messages", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = OxColors.TextPrimary)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         OutlinedTextField(
@@ -414,7 +427,14 @@ private fun PreferencesTab(service: DeskOxConnectionService) {
 }
 
 @Composable
-private fun PermissionsTab(notificationsGranted: Boolean, onRequestNotifications: () -> Unit) {
+private fun PermissionsTab(
+    service: DeskOxConnectionService,
+    notificationsGranted: Boolean,
+    onRequestNotifications: () -> Unit,
+) {
+    val context = LocalContext.current
+    val unrestrictedBattery = remember { service.isIgnoringBatteryOptimizations() }
+
     Column(
         modifier = Modifier.fillMaxSize().padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -424,6 +444,20 @@ private fun PermissionsTab(notificationsGranted: Boolean, onRequestNotifications
             status = if (notificationsGranted) "Granted" else "Not granted",
             actionLabel = if (notificationsGranted) null else "Grant",
             onAction = onRequestNotifications,
+        )
+        PermissionRow(
+            title = "Background Battery Restrictions",
+            status = if (unrestrictedBattery) "Unrestricted (recommended)" else "Optimized — may interrupt reconnects",
+            actionLabel = "Open",
+            onAction = {
+                try {
+                    context.startActivity(
+                        Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                    )
+                } catch (_: Exception) {
+                }
+            },
         )
         PermissionRow("Wi-Fi & Local Network", "Declared in Manifest", null, {})
         PermissionRow("Notification Listener / Media Info", "Scheduled · Milestone 2", null, {})

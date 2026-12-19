@@ -4,17 +4,21 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.Service
+import android.content.Context
 import android.content.Intent
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
+import android.net.wifi.WifiManager
 import android.os.Binder
 import android.os.Build
 import android.os.IBinder
+import android.os.PowerManager
 import androidx.core.app.NotificationCompat
 import com.deskox.companion.data.DiagnosticLogger
 import com.deskox.companion.data.PairedHostStore
+import com.deskox.companion.network.ConnectionState
 import com.deskox.companion.network.DeskOxSocketClient
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -24,7 +28,7 @@ import kotlinx.coroutines.launch
 
 /**
  * Foreground service maintaining persistent encrypted Wi-Fi connection to the Desk Ox Windows host.
- * Automatically attempts reconnection when Wi-Fi becomes available.
+ * Automatically reacts to Wi-Fi availability/loss and holds a bounded WifiLock while active.
  */
 class DeskOxConnectionService : Service() {
     inner class LocalBinder : Binder() {
@@ -40,12 +44,19 @@ class DeskOxConnectionService : Service() {
         private set
 
     private var connectivityManager: ConnectivityManager? = null
+    private var wifiLock: WifiManager.WifiLock? = null
+
     private val networkCallback = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) {
             if (store.autoReconnect && store.getPairedHost() != null) {
                 DiagnosticLogger.info("Wi-Fi network available; triggering auto-reconnect")
                 client.reconnectIfPaired()
             }
+        }
+
+        override fun onLost(network: Network) {
+            DiagnosticLogger.warn("Wi-Fi network lost")
+            client.onNetworkLost()
         }
     }
 
@@ -54,28 +65,51 @@ class DeskOxConnectionService : Service() {
         store = PairedHostStore(this)
         client = DeskOxSocketClient(store, serviceScope)
         ensureNotificationChannel()
-        startForeground(NOTIFICATION_ID, buildNotification("Standby — Ready to connect"))
+
+        try {
+            startForeground(NOTIFICATION_ID, buildNotification("Standby — Ready to connect"))
+        } catch (e: Exception) {
+            DiagnosticLogger.error("Unable to promote foreground service: ${e.message}")
+        }
+
+        val wifiManager = applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
+        wifiLock = wifiManager?.createWifiLock(
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                WifiManager.WIFI_MODE_FULL_LOW_LATENCY
+            } else {
+                @Suppress("DEPRECATION")
+                WifiManager.WIFI_MODE_FULL_HIGH_PERF
+            },
+            "deskox_wifi_keepalive",
+        )?.apply {
+            setReferenceCounted(false)
+        }
 
         connectivityManager = getSystemService(ConnectivityManager::class.java)
         val req = NetworkRequest.Builder()
             .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
             .build()
-        connectivityManager?.registerNetworkCallback(req, networkCallback)
+        try {
+            connectivityManager?.registerNetworkCallback(req, networkCallback)
+        } catch (e: Exception) {
+            DiagnosticLogger.warn("Could not register Wi-Fi callback: ${e.message}")
+        }
 
         serviceScope.launch {
             client.state.collect { state ->
+                updateWifiLock(state)
                 val text = when (state) {
-                    com.deskox.companion.network.ConnectionState.CONNECTED ->
+                    ConnectionState.CONNECTED ->
                         "Connected to ${store.getPairedHost()?.hostName ?: "Desk Ox"}"
-                    com.deskox.companion.network.ConnectionState.AWAITING_APPROVAL ->
+                    ConnectionState.AWAITING_APPROVAL ->
                         "Waiting for pairing approval on host"
-                    com.deskox.companion.network.ConnectionState.RECONNECTING ->
+                    ConnectionState.RECONNECTING ->
                         "Reconnecting to paired host…"
-                    com.deskox.companion.network.ConnectionState.CONNECTING ->
+                    ConnectionState.CONNECTING ->
                         "Connecting…"
-                    com.deskox.companion.network.ConnectionState.ERROR ->
+                    ConnectionState.ERROR ->
                         "Connection error"
-                    com.deskox.companion.network.ConnectionState.DISCONNECTED ->
+                    ConnectionState.DISCONNECTED ->
                         "Disconnected"
                 }
                 getSystemService(NotificationManager::class.java)
@@ -89,12 +123,16 @@ class DeskOxConnectionService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (store.autoReconnect && store.getPairedHost() != null) {
+            client.reconnectIfPaired()
+        }
         return START_STICKY
     }
 
     override fun onBind(intent: Intent?): IBinder = binder
 
     override fun onDestroy() {
+        releaseWifiLock()
         try {
             connectivityManager?.unregisterNetworkCallback(networkCallback)
         } catch (_: Exception) {
@@ -102,6 +140,34 @@ class DeskOxConnectionService : Service() {
         client.disconnect(userInitiated = false)
         serviceScope.cancel()
         super.onDestroy()
+    }
+
+    fun isIgnoringBatteryOptimizations(): Boolean {
+        val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return false
+        return pm.isIgnoringBatteryOptimizations(packageName)
+    }
+
+    private fun updateWifiLock(state: ConnectionState) {
+        val shouldHold = state == ConnectionState.CONNECTED ||
+            state == ConnectionState.CONNECTING ||
+            state == ConnectionState.AWAITING_APPROVAL ||
+            state == ConnectionState.RECONNECTING
+        if (shouldHold) {
+            try {
+                if (wifiLock?.isHeld == false) wifiLock?.acquire()
+            } catch (e: Exception) {
+                DiagnosticLogger.warn("Could not acquire Wi-Fi lock: ${e.message}")
+            }
+        } else {
+            releaseWifiLock()
+        }
+    }
+
+    private fun releaseWifiLock() {
+        try {
+            if (wifiLock?.isHeld == true) wifiLock?.release()
+        } catch (_: Exception) {
+        }
     }
 
     private fun ensureNotificationChannel() {

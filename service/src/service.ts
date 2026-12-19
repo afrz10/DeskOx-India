@@ -67,11 +67,14 @@ interface ActiveDeviceSession {
   connectedAt: string | null;
   rttMs: number | null;
   lastHeartbeatAt: string | null;
+  lastPongAt: number;
+  lastWsPongAt: number;
   messagesSent: number;
   messagesReceived: number;
   lastError: string | null;
   handshakeStage: 'await_client_auth' | 'await_approval' | 'authenticated';
   requestId?: string;
+  clearHelloTimeout?: () => void;
 }
 
 interface InternalPairingSession {
@@ -108,6 +111,22 @@ function sanitizeLabel(input: unknown, fallback: string, maxLen = 40): string {
   return cleaned.length > 0 ? cleaned.slice(0, maxLen) : fallback;
 }
 
+const VIRTUAL_ADAPTER_RE =
+  /(vethernet|hyper-v|wsl|docker|virtualbox|vbox|vmware|vmnet|tailscale|zerotier|wireguard|tun|tap|teredo|isatap|bluetooth|npcap)/i;
+
+function classifyIpv4Priority(ifaceName: string, address: string): number {
+  if (address.startsWith('169.254.')) return 50; // Link-local APIPA
+  const isVirtual = VIRTUAL_ADAPTER_RE.test(ifaceName);
+  const isRfc1918 =
+    address.startsWith('192.168.') ||
+    address.startsWith('10.') ||
+    /^172\.(1[6-9]|2\d|3[0-1])\./.test(address);
+  if (!isVirtual && isRfc1918) return 0; // Primary LAN/Wi-Fi candidate
+  if (!isVirtual) return 10;
+  if (isRfc1918) return 30;
+  return 40;
+}
+
 function collectNetworkInterfaces(): NetworkInterfaceInfo[] {
   const ifaces = os.networkInterfaces();
   const list: NetworkInterfaceInfo[] = [];
@@ -116,6 +135,10 @@ function collectNetworkInterfaces(): NetworkInterfaceInfo[] {
     for (const entry of entries) {
       if (entry.family === 'IPv4' || entry.family === 'IPv6') {
         if (entry.internal) continue;
+        // Skip IPv4 link-local APIPA addresses when choosing LAN endpoints
+        if (entry.family === 'IPv4' && entry.address.startsWith('169.254.')) continue;
+        // Skip IPv6 link-local addresses
+        if (entry.family === 'IPv6' && entry.address.toLowerCase().startsWith('fe80:')) continue;
         list.push({
           name,
           address: entry.address,
@@ -125,7 +148,15 @@ function collectNetworkInterfaces(): NetworkInterfaceInfo[] {
       }
     }
   }
-  return list.sort((a, b) => (a.family === b.family ? a.name.localeCompare(b.name) : a.family === 'IPv4' ? -1 : 1));
+  return list.sort((a, b) => {
+    if (a.family !== b.family) return a.family === 'IPv4' ? -1 : 1;
+    if (a.family === 'IPv4') {
+      const pa = classifyIpv4Priority(a.name, a.address);
+      const pb = classifyIpv4Priority(b.name, b.address);
+      if (pa !== pb) return pa - pb;
+    }
+    return a.name.localeCompare(b.name);
+  });
 }
 
 export class DeskOxService {
@@ -145,11 +176,13 @@ export class DeskOxService {
   private pairingSession: InternalPairingSession | null = null;
   private messages: HostMessage[] = [];
   private heartbeatTimer: ReturnType<typeof setInterval> | null = null;
+  private heartbeatTimeoutMsOverride?: number;
   private lastKnownError = new Map<string, string>();
   private hostClients = new Set<WebSocket>();
 
-  constructor(options: { listenPort: number; dataDir?: string }) {
+  constructor(options: { listenPort: number; dataDir?: string; heartbeatTimeoutMs?: number; heartbeatIntervalMs?: number }) {
     this.listenPort = options.listenPort;
+    this.heartbeatTimeoutMsOverride = options.heartbeatTimeoutMs;
     this.serviceStartedAt = new Date().toISOString();
     this.store = new DeskOxStore(options.dataDir);
     this.logger = new DiagnosticLogger(this.store.dataDir);
@@ -157,6 +190,9 @@ export class DeskOxService {
     const { identity, created } = this.store.loadOrCreateIdentity();
     this.identity = identity;
     this.settings = this.store.loadSettings();
+    if (typeof options.heartbeatIntervalMs === 'number' && options.heartbeatIntervalMs >= 200) {
+      this.settings.heartbeatIntervalMs = Math.round(options.heartbeatIntervalMs);
+    }
 
     for (const rec of this.store.loadPairedDevices()) {
       this.pairedDevices.set(rec.deviceId, rec);
@@ -190,13 +226,48 @@ export class DeskOxService {
     this.startHeartbeatLoop();
   }
 
+  private getHeartbeatTimeoutMs(): number {
+    if (typeof this.heartbeatTimeoutMsOverride === 'number' && this.heartbeatTimeoutMsOverride > 0) {
+      return this.heartbeatTimeoutMsOverride;
+    }
+    return Math.max(this.settings.heartbeatIntervalMs * 3, 15_000);
+  }
+
   private startHeartbeatLoop(): void {
     if (this.heartbeatTimer) clearInterval(this.heartbeatTimer);
     this.heartbeatTimer = setInterval(() => {
       const now = Date.now();
-      for (const session of this.activeSessions.values()) {
+      const timeoutMs = this.getHeartbeatTimeoutMs();
+      for (const session of Array.from(this.activeSessions.values())) {
         if (session.handshakeStage !== 'authenticated') continue;
-        if (session.ws.readyState !== WebSocket.OPEN) continue;
+        if (session.ws.readyState !== WebSocket.OPEN) {
+          this.activeSessions.delete(session.deviceId);
+          this.broadcastSnapshot();
+          continue;
+        }
+
+        const lastAliveAt = Math.max(session.lastPongAt, session.lastWsPongAt);
+        if (now - lastAliveAt > timeoutMs) {
+          const msg = `Connection timed out after ${Math.round((now - lastAliveAt) / 1000)}s without heartbeat response`;
+          session.lastError = msg;
+          this.lastKnownError.set(session.deviceId, msg);
+          this.logger.warn('connection', 'heartbeat_timeout', `${session.deviceName}: ${msg}`, {
+            deviceId: session.deviceId,
+            timeoutMs,
+          });
+          try {
+            session.ws.terminate();
+          } catch {
+            // Socket already destroyed
+          }
+          continue;
+        }
+
+        try {
+          session.ws.ping();
+        } catch {
+          // Handled on next tick or socket error
+        }
 
         this.sendEncrypted(session, {
           kind: 'ping',
@@ -431,10 +502,14 @@ export class DeskOxService {
       previous.ws.close(4000, 'Replaced by new authenticated session');
     }
 
+    const nowMs = Date.now();
     session.handshakeStage = 'authenticated';
     session.state = 'connected';
     session.connectedAt = nowIso;
+    session.lastPongAt = nowMs;
+    session.lastWsPongAt = nowMs;
     session.lastError = null;
+    session.clearHelloTimeout?.();
     this.lastKnownError.delete(session.deviceId);
     this.activeSessions.set(session.deviceId, session);
 
@@ -653,17 +728,23 @@ export class DeskOxService {
     });
   }
 
-  private sendWire(ws: WebSocket, frame: WireFrame): void {
-    if (ws.readyState === WebSocket.OPEN) {
+  private sendWire(ws: WebSocket, frame: WireFrame): boolean {
+    if (ws.readyState !== WebSocket.OPEN) return false;
+    try {
       ws.send(JSON.stringify(frame));
+      return true;
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      this.logger.warn('connection', 'send_failed', `Failed to send WebSocket frame: ${msg}`);
+      return false;
     }
   }
 
-  private sendEncrypted(session: ActiveDeviceSession, payload: AppPayload): void {
-    if (session.ws.readyState !== WebSocket.OPEN) return;
+  private sendEncrypted(session: ActiveDeviceSession, payload: AppPayload): boolean {
+    if (session.ws.readyState !== WebSocket.OPEN) return false;
     session.sendSeq += 1;
     const envelope = encryptEnvelope(session.sessionKey, 's2c', session.sendSeq, payload);
-    this.sendWire(session.ws, envelope);
+    return this.sendWire(session.ws, envelope);
   }
 
   private handleDeviceConnection(ws: WebSocket, req: IncomingMessage): void {
@@ -677,6 +758,19 @@ export class DeskOxService {
       }
     }, 15_000);
 
+    const clearHelloTimeout = () => {
+      if (helloTimeout) {
+        clearTimeout(helloTimeout);
+        helloTimeout = null;
+      }
+    };
+
+    ws.on('pong', () => {
+      if (session) {
+        session.lastWsPongAt = Date.now();
+      }
+    });
+
     ws.on('message', (data) => {
       try {
         const raw = typeof data === 'string' ? data : data.toString('utf8');
@@ -688,7 +782,7 @@ export class DeskOxService {
             ws.close(4002, 'Protocol error');
             return;
           }
-          const created = this.processHello(ws, remoteAddress, frame as WireHello);
+          const created = this.processHello(ws, remoteAddress, frame as WireHello, clearHelloTimeout);
           if (!created) return;
           session = created;
           return;
@@ -772,6 +866,7 @@ export class DeskOxService {
     ws: WebSocket,
     remoteAddress: string,
     hello: WireHello,
+    clearHelloTimeout: () => void,
   ): ActiveDeviceSession | null {
     if (hello.protocol !== DESK_OX_PROTOCOL) {
       this.sendWire(ws, { type: 'error', code: 'PROTOCOL_MISMATCH', message: 'Unsupported protocol version' });
@@ -916,10 +1011,13 @@ export class DeskOxService {
       connectedAt: null,
       rttMs: null,
       lastHeartbeatAt: null,
+      lastPongAt: Date.now(),
+      lastWsPongAt: Date.now(),
       messagesSent: 0,
       messagesReceived: 0,
       lastError: null,
       handshakeStage: 'await_client_auth',
+      clearHelloTimeout,
     };
 
     const serverHello: WireServerHello = {
@@ -1028,10 +1126,14 @@ export class DeskOxService {
     record.appVersion = session.appVersion;
     this.store.savePairedDevices(Array.from(this.pairedDevices.values()));
 
+    const nowMs = Date.now();
     session.handshakeStage = 'authenticated';
     session.state = 'connected';
     session.connectedAt = nowIso;
+    session.lastPongAt = nowMs;
+    session.lastWsPongAt = nowMs;
     session.lastError = null;
+    session.clearHelloTimeout?.();
     this.lastKnownError.delete(session.deviceId);
     this.activeSessions.set(session.deviceId, session);
 
@@ -1076,6 +1178,7 @@ export class DeskOxService {
 
     const payload = decryptEnvelope<AppPayload>(session.sessionKey, 'c2s', envelope);
     session.recvSeq = envelope.seq;
+    session.lastPongAt = Date.now();
 
     const record = this.pairedDevices.get(session.deviceId);
     if (record) {

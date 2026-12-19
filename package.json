@@ -10,7 +10,8 @@
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
-    "service": "tsx service/src/standalone.ts"
+    "service": "tsx service/src/standalone.ts",
+    "test:connectivity": "tsx service/tests/connectivity.test.ts"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",

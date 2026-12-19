@@ -237,7 +237,9 @@ object DeskOxCrypto {
     ): JSONObject {
         val seq = envelope.getInt("seq")
         val iv = Base64.decode(envelope.getString("iv"), Base64.NO_WRAP)
+        require(iv.size == 12) { "Invalid GCM IV length: ${iv.size}" }
         val ctWithTag = Base64.decode(envelope.getString("ct"), Base64.NO_WRAP)
+        require(ctWithTag.size >= 16) { "Invalid GCM ciphertext length: ${ctWithTag.size}" }
         val aad = "deskox/1|$direction|$seq".toByteArray(StandardCharsets.UTF_8)
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.DECRYPT_MODE, SecretKeySpec(sessionKey, "AES"), GCMParameterSpec(128, iv))
@@ -295,6 +297,7 @@ object DeskOxCrypto {
             sOff++
             sLen--
         }
+        require(sLen <= len) { "DER integer exceeds expected length $len" }
         val dOff = dstOffset + (len - sLen)
         System.arraycopy(src, sOff, dst, dOff, sLen)
     }

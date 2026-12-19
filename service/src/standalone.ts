@@ -4,11 +4,40 @@
  */
 import http from 'node:http';
 import express from 'express';
-import { startDiscoveryResponder } from './discovery.ts';
+import { DISCOVERY_PORT, startDiscoveryResponder } from './discovery.ts';
 import { DeskOxService } from './service.ts';
 
-const PORT = Number(process.env.DESK_OX_PORT ?? 44700);
-const HOST = process.env.DESK_OX_BIND ?? '0.0.0.0';
+function readArgValue(flag: string): string | undefined {
+  const idx = process.argv.indexOf(flag);
+  if (idx !== -1 && idx + 1 < process.argv.length) {
+    return process.argv[idx + 1];
+  }
+  return undefined;
+}
+
+function parsePort(raw: string | undefined, fallback: number, name: string): number {
+  if (!raw) return fallback;
+  const parsed = Number(raw);
+  if (!Number.isInteger(parsed) || parsed < 1 || parsed > 65535) {
+    throw new Error(`Invalid ${name}: "${raw}" (must be an integer 1..65535)`);
+  }
+  return parsed;
+}
+
+const PORT = parsePort(readArgValue('--port') ?? process.env.DESK_OX_PORT, 44700, 'TCP port');
+const DISCOVERY_UDP_PORT = parsePort(
+  readArgValue('--discovery-port') ?? process.env.DESK_OX_DISCOVERY_PORT,
+  DISCOVERY_PORT,
+  'UDP discovery port',
+);
+const HOST = readArgValue('--bind') ?? process.env.DESK_OX_BIND ?? '0.0.0.0';
+const DATA_DIR = readArgValue('--data-dir') ?? process.env.DESK_OX_DATA_DIR;
+const HEARTBEAT_INTERVAL_MS = process.env.DESK_OX_HEARTBEAT_INTERVAL_MS
+  ? Number(process.env.DESK_OX_HEARTBEAT_INTERVAL_MS)
+  : undefined;
+const HEARTBEAT_TIMEOUT_MS = process.env.DESK_OX_HEARTBEAT_TIMEOUT_MS
+  ? Number(process.env.DESK_OX_HEARTBEAT_TIMEOUT_MS)
+  : undefined;
 
 function isLoopback(address: string | undefined): boolean {
   if (!address) return false;
@@ -18,13 +47,41 @@ function isLoopback(address: string | undefined): boolean {
 const app = express();
 app.use(express.json({ limit: '32kb' }));
 
-const service = new DeskOxService({ listenPort: PORT });
+const service = new DeskOxService({
+  listenPort: PORT,
+  dataDir: DATA_DIR,
+  heartbeatIntervalMs: HEARTBEAT_INTERVAL_MS,
+  heartbeatTimeoutMs: HEARTBEAT_TIMEOUT_MS,
+});
+
 const discovery = startDiscoveryResponder({
   hostId: service.identity.deviceId,
-  hostName: service.getSnapshot().hostName,
+  getHostName: () => service.getSnapshot().hostName,
   hostFingerprint: service.identity.fingerprint,
   wsPort: PORT,
+  discoveryPort: DISCOVERY_UDP_PORT,
   logger: service.logger,
+});
+
+// Public health check for diagnostics and Windows service monitoring
+app.get('/api/health', (_req, res) => {
+  const snap = service.getSnapshot();
+  const lanAddresses = snap.networkInterfaces
+    .filter((i) => i.family === 'IPv4' && !i.internal)
+    .map((i) => i.address);
+
+  res.json({
+    ok: true,
+    protocol: snap.protocol,
+    hostId: snap.hostId,
+    hostName: snap.hostName,
+    listenPort: snap.listenPort,
+    discoveryActive: discovery.isListening(),
+    discoveryPort: discovery.port,
+    lanAddresses,
+    connectedDevices: snap.devices.filter((d) => d.state === 'connected').length,
+    uptimeMs: Math.max(0, Date.now() - Date.parse(snap.serviceStartedAt)),
+  });
 });
 
 // Public discovery endpoint for LAN companion devices
@@ -110,14 +167,43 @@ server.on('upgrade', (req, socket, head) => {
   socket.destroy();
 });
 
-server.listen(PORT, HOST, () => {
-  service.logger.info('service', 'listening', `Desk Ox background service listening on ${HOST}:${PORT}`);
-});
-
-const shutdown = () => {
+server.on('error', (err: NodeJS.ErrnoException) => {
+  const hint =
+    err.code === 'EADDRINUSE'
+      ? `Port ${PORT} is already in use by another process.`
+      : err.message;
+  service.logger.error('service', 'listen_error', `Desk Ox failed to start on ${HOST}:${PORT}: ${hint}`, {
+    code: err.code ?? 'unknown',
+  });
   discovery.stop();
   service.shutdown();
-  server.close(() => process.exit(0));
+  process.exit(1);
+});
+
+server.listen(PORT, HOST, () => {
+  const lanIps = service
+    .getSnapshot()
+    .networkInterfaces.filter((i) => i.family === 'IPv4' && !i.internal)
+    .map((i) => `ws://${i.address}:${PORT}/ws/device`);
+
+  service.logger.info('service', 'listening', `Desk Ox background service listening on ${HOST}:${PORT}`, {
+    discoveryPort: DISCOVERY_UDP_PORT,
+    lanEndpoints: lanIps.length > 0 ? lanIps.join(', ') : 'none detected',
+  });
+});
+
+let shuttingDown = false;
+const shutdown = () => {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  discovery.stop();
+  service.shutdown();
+  const forceExit = setTimeout(() => process.exit(0), 2500);
+  forceExit.unref?.();
+  server.close(() => {
+    clearTimeout(forceExit);
+    process.exit(0);
+  });
 };
 process.on('SIGINT', shutdown);
 process.on('SIGTERM', shutdown);
