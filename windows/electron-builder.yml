@@ -1,0 +1,16 @@
+appId: com.deskox.desktop
+productName: Desk Ox
+directories:
+  output: release
+files:
+  - dist-electron/**/*
+  - from: ../dist
+    to: dist
+win:
+  target:
+    - nsis
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  runAfterFinish: false

@@ -1,0 +1,218 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  /* Colors: Light */
+  --color-light-primary: #0066CC;
+  --color-light-on-primary: #FFFFFF;
+  --color-light-primary-container: #E5F0FF;
+  --color-light-on-primary-container: #003366;
+  --color-light-secondary: #565F72;
+  --color-light-on-secondary: #FFFFFF;
+  --color-light-secondary-container: #E8ECF4;
+  --color-light-on-secondary-container: #283141;
+  --color-light-background: #F5F5F7;
+  --color-light-on-background: #1D1D1F;
+  --color-light-surface: #F5F5F7;
+  --color-light-surface-dim: #E5E5EA;
+  --color-light-surface-bright: #FFFFFF;
+  --color-light-surface-container-lowest: #FFFFFF;
+  --color-light-surface-container-low: #F9F9FB;
+  --color-light-surface-container: #F0F0F4;
+  --color-light-surface-container-high: #E8E8EE;
+  --color-light-surface-container-highest: #DFDFE6;
+  --color-light-on-surface: #1D1D1F;
+  --color-light-on-surface-variant: #6E6E73;
+  --color-light-outline: #86868B;
+  --color-light-outline-variant: #D2D2D7;
+  --color-light-success: #1B7A43;
+  --color-light-on-success: #FFFFFF;
+  --color-light-success-container: #E3F6EB;
+  --color-light-on-success-container: #0D4424;
+  --color-light-warning: #9B4500;
+  --color-light-on-warning: #FFFFFF;
+  --color-light-warning-container: #FFF0E5;
+  --color-light-on-warning-container: #532200;
+  --color-light-error: #C42B1C;
+  --color-light-on-error: #FFFFFF;
+  --color-light-error-container: #FDECEC;
+  --color-light-on-error-container: #6E0A12;
+
+  /* Colors: Dark */
+  --color-dark-primary: #69A9FF;
+  --color-dark-on-primary: #001B3E;
+  --color-dark-primary-container: #153666;
+  --color-dark-on-primary-container: #D7E3FF;
+  --color-dark-secondary: #BEC6DC;
+  --color-dark-on-secondary: #283141;
+  --color-dark-secondary-container: #2A2D36;
+  --color-dark-on-secondary-container: #DAE2F9;
+  --color-dark-background: #17181C;
+  --color-dark-on-background: #F5F5F7;
+  --color-dark-surface: #17181C;
+  --color-dark-surface-dim: #121316;
+  --color-dark-surface-bright: #262830;
+  --color-dark-surface-container-lowest: #121316;
+  --color-dark-surface-container-low: #1C1D22;
+  --color-dark-surface-container: #22242B;
+  --color-dark-surface-container-high: #2A2C35;
+  --color-dark-surface-container-highest: #323540;
+  --color-dark-on-surface: #F5F5F7;
+  --color-dark-on-surface-variant: #98989F;
+  --color-dark-outline: #6E6E75;
+  --color-dark-outline-variant: #32343D;
+  --color-dark-success: #6CE09A;
+  --color-dark-on-success: #00391A;
+  --color-dark-success-container: #134929;
+  --color-dark-on-success-container: #C3FFCE;
+  --color-dark-warning: #FFB68E;
+  --color-dark-on-warning: #532200;
+  --color-dark-warning-container: #542607;
+  --color-dark-on-warning-container: #FFDBCA;
+  --color-dark-error: #FF8983;
+  --color-dark-on-error: #490006;
+  --color-dark-error-container: #671214;
+  --color-dark-on-error-container: #FFDAD7;
+
+  /* Border Radius */
+  --radius-sm: 6px;
+  --radius-DEFAULT: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-full: 9999px;
+
+  /* Spacing */
+  --spacing-gutter-xs: 4px;
+  --spacing-gutter-sm: 8px;
+  --spacing-gutter-md: 16px;
+  --spacing-gutter-lg: 20px;
+  --spacing-gutter-xl: 24px;
+  --spacing-section: 32px;
+  --spacing-page-margin: 28px;
+
+  /* Fonts */
+  --font-display: "Mulish", sans-serif;
+  --font-headline: "Mulish", sans-serif;
+  --font-title: "Instrument Sans", sans-serif;
+  --font-body: "Instrument Sans", sans-serif;
+  --font-label: "Instrument Sans", sans-serif;
+  --font-mono: "Source Code Pro", monospace;
+
+  /* Typography Scale */
+  --text-display-lg: 34px;
+  --text-display-lg--line-height: 40px;
+  --text-display-lg--letter-spacing: -0.5px;
+  --text-display-lg--font-weight: 600;
+
+  --text-display-lg-mobile: 28px;
+  --text-display-lg-mobile--line-height: 34px;
+  --text-display-lg-mobile--letter-spacing: -0.25px;
+  --text-display-lg-mobile--font-weight: 600;
+
+  --text-headline-lg: 24px;
+  --text-headline-lg--line-height: 30px;
+  --text-headline-lg--letter-spacing: -0.3px;
+  --text-headline-lg--font-weight: 600;
+
+  --text-headline-md: 18px;
+  --text-headline-md--line-height: 24px;
+  --text-headline-md--letter-spacing: -0.2px;
+  --text-headline-md--font-weight: 600;
+
+  --text-title-md: 15px;
+  --text-title-md--line-height: 20px;
+  --text-title-md--letter-spacing: -0.1px;
+  --text-title-md--font-weight: 600;
+
+  --text-body-md: 14px;
+  --text-body-md--line-height: 20px;
+  --text-body-md--font-weight: 400;
+
+  --text-body-sm: 13px;
+  --text-body-sm--line-height: 18px;
+  --text-body-sm--font-weight: 400;
+
+  --text-label-lg: 13px;
+  --text-label-lg--line-height: 18px;
+  --text-label-lg--font-weight: 500;
+
+  --text-label-sm: 12px;
+  --text-label-sm--line-height: 16px;
+  --text-label-sm--letter-spacing: 0.2px;
+  --text-label-sm--font-weight: 500;
+
+  --text-mono-sm: 12px;
+  --text-mono-sm--line-height: 16px;
+  --text-mono-sm--font-weight: 500;
+
+  /* Motion */
+  --duration-state-change: 120ms;
+  --duration-surface-enter: 200ms;
+  --duration-surface-exit: 150ms;
+  --ease-state-change: ease-out;
+  --ease-surface-enter: cubic-bezier(0.2, 0, 0, 1);
+  --ease-surface-exit: cubic-bezier(0.3, 0, 1, 1);
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    min-height: 100%;
+    font-family: var(--font-body);
+  }
+
+  button,
+  [role="button"],
+  a {
+    cursor: pointer;
+  }
+
+  button:focus-visible,
+  a:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible {
+    outline: 2px solid var(--color-light-primary);
+    outline-offset: 2px;
+  }
+
+  .dark button:focus-visible,
+  .dark a:focus-visible,
+  .dark input:focus-visible,
+  .dark select:focus-visible,
+  .dark textarea:focus-visible {
+    outline-color: var(--color-dark-primary);
+  }
+
+  dialog::backdrop {
+    background: rgba(18, 19, 22, 0.45);
+    backdrop-filter: blur(4px);
+  }
+}
+
+.material-symbols-outlined {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  line-height: 1 !important;
+  box-sizing: content-box;
+  overflow: hidden;
+  white-space: nowrap;
+  direction: ltr;
+  vertical-align: middle;
+  font-variation-settings: 'FILL' 0, 'wght' 300, 'GRAD' 0, 'opsz' 20;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

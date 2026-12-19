@@ -1,0 +1,375 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>DESK OX — Settings</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'light-primary': '#0066CC',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#E5F0FF',
+        'light-on-primary-container': '#003366',
+        'light-secondary': '#565F72',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#E8ECF4',
+        'light-on-secondary-container': '#283141',
+        'light-background': '#F5F5F7',
+        'light-on-background': '#1D1D1F',
+        'light-surface': '#F5F5F7',
+        'light-surface-dim': '#E5E5EA',
+        'light-surface-bright': '#FFFFFF',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F9F9FB',
+        'light-surface-container': '#F0F0F4',
+        'light-surface-container-high': '#E8E8EE',
+        'light-surface-container-highest': '#DFDFE6',
+        'light-on-surface': '#1D1D1F',
+        'light-on-surface-variant': '#6E6E73',
+        'light-outline': '#86868B',
+        'light-outline-variant': '#D2D2D7',
+        'light-success': '#1B7A43',
+        'light-on-success': '#FFFFFF',
+        'light-success-container': '#E3F6EB',
+        'light-on-success-container': '#0D4424',
+        'light-warning': '#9B4500',
+        'light-on-warning': '#FFFFFF',
+        'light-warning-container': '#FFF0E5',
+        'light-on-warning-container': '#532200',
+        'light-error': '#C42B1C',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FDECEC',
+        'light-on-error-container': '#6E0A12',
+        'dark-primary': '#69A9FF',
+        'dark-on-primary': '#001B3E',
+        'dark-primary-container': '#153666',
+        'dark-on-primary-container': '#D7E3FF',
+        'dark-secondary': '#BEC6DC',
+        'dark-on-secondary': '#283141',
+        'dark-secondary-container': '#2A2D36',
+        'dark-on-secondary-container': '#DAE2F9',
+        'dark-background': '#17181C',
+        'dark-on-background': '#F5F5F7',
+        'dark-surface': '#17181C',
+        'dark-surface-dim': '#121316',
+        'dark-surface-bright': '#262830',
+        'dark-surface-container-lowest': '#121316',
+        'dark-surface-container-low': '#1C1D22',
+        'dark-surface-container': '#22242B',
+        'dark-surface-container-high': '#2A2C35',
+        'dark-surface-container-highest': '#323540',
+        'dark-on-surface': '#F5F5F7',
+        'dark-on-surface-variant': '#98989F',
+        'dark-outline': '#6E6E75',
+        'dark-outline-variant': '#32343D',
+        'dark-success': '#6CE09A',
+        'dark-on-success': '#00391A',
+        'dark-success-container': '#134929',
+        'dark-on-success-container': '#C3FFCE',
+        'dark-warning': '#FFB68E',
+        'dark-on-warning': '#532200',
+        'dark-warning-container': '#542607',
+        'dark-on-warning-container': '#FFDBCA',
+        'dark-error': '#FF8983',
+        'dark-on-error': '#490006',
+        'dark-error-container': '#671214',
+        'dark-on-error-container': '#FFDAD7',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '20px',
+        'gutter-xl': '24px',
+        'section': '32px',
+        'page-margin': '28px',
+      },
+      fontFamily: {
+        'display': ['"Mulish"', 'sans-serif'],
+        'headline': ['"Mulish"', 'sans-serif'],
+        'title': ['"Instrument Sans"', 'sans-serif'],
+        'body': ['"Instrument Sans"', 'sans-serif'],
+        'label': ['"Instrument Sans"', 'sans-serif'],
+        'mono': ['"Source Code Pro"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['34px', { lineHeight: '40px', letterSpacing: '-0.5px', fontWeight: '600' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '600' }],
+        'headline-lg': ['24px', { lineHeight: '30px', letterSpacing: '-0.3px', fontWeight: '600' }],
+        'headline-md': ['18px', { lineHeight: '24px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'title-md': ['15px', { lineHeight: '20px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '200ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Mulish:wght@600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Source+Code+Pro:wght@500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; font-variation-settings: 'FILL' 0, 'wght' 300, 'GRAD' 0, 'opsz' 20; }
+    [hidden] { display: none !important; }
+  </style>
+  <script>
+    try {
+      if (localStorage.getItem('deskox-theme') === 'dark') {
+        document.documentElement.classList.add('dark');
+      }
+    } catch (e) {}
+  </script>
+</head>
+<body class="min-h-[1024px] bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface font-body antialiased" data-stitch-vh="min-h-[1024px]===min-h-screen">
+  <div class="flex min-h-[1024px] w-full" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+    <!-- Left Sidebar (Identical Shell) -->
+    <aside class="w-56 shrink-0 min-h-[1024px] border-r border-light-outline-variant/60 dark:border-dark-outline-variant/60 bg-light-surface-container-low/80 dark:bg-dark-surface-container-low/80 backdrop-blur-md flex flex-col justify-between p-gutter-md" data-stitch-vh="min-h-[1024px]===min-h-screen">
+      <div class="flex flex-col gap-gutter-xl">
+        <div class="flex items-center justify-between px-gutter-sm pt-gutter-xs">
+          <div class="flex items-center gap-gutter-sm">
+            <div class="w-8 h-8 rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary flex items-center justify-center">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">desktop_windows</span>
+            </div>
+            <div class="flex flex-col">
+              <span class="font-title text-title-md tracking-tight text-light-on-surface dark:text-dark-on-surface" data-design-text-token="title-md">DESK OX</span>
+              <span class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="mono-sm">v2.4.1</span>
+            </div>
+          </div>
+        </div>
+
+        <nav aria-label="Main navigation" class="flex flex-col gap-gutter-xs">
+          <a href="../dashboard/Dashboard.html" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-sm rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container dark:hover:bg-dark-surface-container transition-colors duration-state-change ease-state-change">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">space_dashboard</span>
+            <span class="font-label text-label-lg" data-design-text-token="label-lg">Dashboard</span>
+          </a>
+          <a href="../devices/Devices.html" class="flex items-center justify-between px-gutter-sm py-gutter-sm rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container dark:hover:bg-dark-surface-container transition-colors duration-state-change ease-state-change">
+            <span class="flex items-center gap-gutter-sm">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">smartphone</span>
+              <span class="font-label text-label-lg" data-design-text-token="label-lg">Devices</span>
+            </span>
+            <span data-component-id="badge-numeric" data-component-type="badge" data-component-variant="numeric" role="status" class="inline-flex items-center justify-center min-w-[20px] h-5 px-gutter-xs rounded-full bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface dark:text-dark-on-surface">
+              <span class="font-label text-label-sm tabular-nums" data-design-text-token="label-sm">2</span>
+            </span>
+          </a>
+          <a href="../display/Display.html" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-sm rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container dark:hover:bg-dark-surface-container transition-colors duration-state-change ease-state-change">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">monitor</span>
+            <span class="font-label text-label-lg" data-design-text-token="label-lg">Display</span>
+          </a>
+          <a href="../connection/Connection.html" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-sm rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container dark:hover:bg-dark-surface-container transition-colors duration-state-change ease-state-change">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">usb</span>
+            <span class="font-label text-label-lg" data-design-text-token="label-lg">Connection</span>
+          </a>
+          <a href="../settings/Settings.html" aria-current="page" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-sm rounded bg-light-primary-container/80 dark:bg-dark-primary-container/70 text-light-on-primary-container dark:text-dark-on-primary-container transition-colors duration-state-change ease-state-change">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">tune</span>
+            <span class="font-label text-label-lg" data-design-text-token="label-lg">Settings</span>
+          </a>
+        </nav>
+      </div>
+
+      <div class="flex flex-col gap-gutter-sm pt-gutter-md border-t border-light-outline-variant/50 dark:border-dark-outline-variant/50">
+        <div class="flex items-center justify-between px-gutter-xs">
+          <div class="flex items-center gap-gutter-sm">
+            <span data-component-id="badge-dot" data-component-type="badge" data-component-variant="dot" role="status" aria-label="Active link" class="inline-block w-2 h-2 rounded-full bg-light-success dark:bg-dark-success"></span>
+            <span class="font-body text-body-sm text-light-on-surface dark:text-dark-on-surface" data-design-text-token="body-sm">Pixel 9 Pro</span>
+          </div>
+          <span class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="mono-sm">USB</span>
+        </div>
+        <button id="theme-toggle-btn" type="button" class="w-full flex items-center justify-between px-gutter-sm py-gutter-xs rounded bg-light-surface-container/80 dark:bg-dark-surface-container/80 hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high text-light-on-surface-variant dark:text-dark-on-surface-variant transition-colors duration-state-change ease-state-change">
+          <span class="font-label text-label-sm" data-design-text-token="label-sm">Switch theme</span>
+          <span class="material-symbols-outlined text-[16px]" aria-hidden="true">contrast</span>
+        </button>
+      </div>
+    </aside>
+
+    <!-- Main Workspace -->
+    <div class="flex-1 min-w-0 flex flex-col">
+      <header class="h-12 px-page-margin border-b border-light-outline-variant/50 dark:border-dark-outline-variant/50 bg-light-surface/80 dark:bg-dark-surface/80 backdrop-blur-md flex items-center justify-between shrink-0">
+        <div class="flex items-center gap-gutter-sm">
+          <span class="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface" data-design-text-token="label-lg">Settings</span>
+          <span class="text-light-outline-variant dark:text-dark-outline-variant" aria-hidden="true">/</span>
+          <span class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="body-sm">Preferences &amp; System</span>
+        </div>
+        <div class="flex items-center gap-gutter-md">
+          <span class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums" data-design-text-token="mono-sm">192.168.1.42</span>
+          <div class="flex items-center gap-gutter-xs text-light-on-surface-variant dark:text-dark-on-surface-variant" aria-hidden="true">
+            <span class="material-symbols-outlined text-[16px] p-1">remove</span>
+            <span class="material-symbols-outlined text-[15px] p-1">crop_square</span>
+            <span class="material-symbols-outlined text-[16px] p-1">close</span>
+          </div>
+        </div>
+      </header>
+
+      <main class="flex-1 p-page-margin max-w-[1040px] w-full mx-auto flex flex-col gap-gutter-xl">
+        <section class="flex flex-col gap-gutter-xs">
+          <h1 class="font-headline text-headline-lg text-light-on-surface dark:text-dark-on-surface" data-design-text-token="headline-lg">Application settings</h1>
+          <p class="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="body-md">Customize appearance, Windows 11 startup behavior, and hardware encoding.</p>
+        </section>
+
+        <!-- Appearance & Theme -->
+        <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="p-gutter-xl rounded-lg bg-light-surface-container-lowest/90 dark:bg-dark-surface-container/85 backdrop-blur-sm border border-light-outline-variant/60 dark:border-dark-outline-variant/60 shadow-sm flex flex-wrap items-center justify-between gap-gutter-md">
+          <div class="flex flex-col gap-gutter-xs">
+            <h2 class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="title-md">Appearance</h2>
+            <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="body-sm">Select Light or Dark theme for the DESK OX desktop window.</p>
+          </div>
+          <div class="flex items-center gap-gutter-xs p-1 rounded bg-light-surface-container dark:bg-dark-surface-container-low border border-light-outline-variant/50 dark:border-dark-outline-variant/50">
+            <button id="set-light-theme" type="button" class="px-gutter-md py-gutter-xs rounded-sm font-label text-label-lg bg-light-surface-container-lowest dark:bg-transparent text-light-on-surface dark:text-dark-on-surface-variant shadow-sm dark:shadow-none">Light</button>
+            <button id="set-dark-theme" type="button" class="px-gutter-md py-gutter-xs rounded-sm font-label text-label-lg bg-transparent text-light-on-surface dark:bg-dark-surface-container-high dark:text-dark-on-surface">Dark</button>
+          </div>
+        </article>
+
+        <!-- Startup, Connection & Performance -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-gutter-lg items-stretch">
+          <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="h-full p-gutter-xl rounded-lg bg-light-surface-container-lowest/90 dark:bg-dark-surface-container/85 backdrop-blur-sm border border-light-outline-variant/60 dark:border-dark-outline-variant/60 shadow-sm flex flex-col gap-gutter-md">
+            <h2 class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="title-md">Startup &amp; connection</h2>
+            <div class="flex flex-col gap-gutter-sm">
+              <label data-component-id="toggle-label" data-component-type="toggle" data-component-variant="with-label" class="flex items-center justify-between gap-gutter-md py-gutter-xs cursor-pointer">
+                <span class="font-body text-body-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="body-md">Launch on Windows 11 startup</span>
+                <button type="button" role="switch" aria-checked="true" class="switch-btn relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent bg-light-primary dark:bg-dark-primary transition-colors duration-state-change ease-state-change">
+                  <span class="pointer-events-none inline-block h-5 w-5 transform rounded-full bg-light-on-primary dark:bg-dark-on-primary shadow-sm translate-x-5 transition-transform duration-state-change ease-state-change"></span>
+                </button>
+              </label>
+
+              <label data-component-id="toggle-label" data-component-type="toggle" data-component-variant="with-label" class="flex items-center justify-between gap-gutter-md py-gutter-xs cursor-pointer">
+                <span class="font-body text-body-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="body-md">Minimize to system tray</span>
+                <button type="button" role="switch" aria-checked="true" class="switch-btn relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent bg-light-primary dark:bg-dark-primary transition-colors duration-state-change ease-state-change">
+                  <span class="pointer-events-none inline-block h-5 w-5 transform rounded-full bg-light-on-primary dark:bg-dark-on-primary shadow-sm translate-x-5 transition-transform duration-state-change ease-state-change"></span>
+                </button>
+              </label>
+
+              <label data-component-id="toggle-label" data-component-type="toggle" data-component-variant="with-label" class="flex items-center justify-between gap-gutter-md py-gutter-xs cursor-pointer">
+                <span class="font-body text-body-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="body-md">Prefer USB over Wi-Fi</span>
+                <button type="button" role="switch" aria-checked="true" class="switch-btn relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent bg-light-primary dark:bg-dark-primary transition-colors duration-state-change ease-state-change">
+                  <span class="pointer-events-none inline-block h-5 w-5 transform rounded-full bg-light-on-primary dark:bg-dark-on-primary shadow-sm translate-x-5 transition-transform duration-state-change ease-state-change"></span>
+                </button>
+              </label>
+            </div>
+          </article>
+
+          <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="h-full p-gutter-xl rounded-lg bg-light-surface-container-lowest/90 dark:bg-dark-surface-container/85 backdrop-blur-sm border border-light-outline-variant/60 dark:border-dark-outline-variant/60 shadow-sm flex flex-col gap-gutter-md">
+            <h2 class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="title-md">Performance</h2>
+            <div class="flex flex-col gap-gutter-sm">
+              <label data-component-id="toggle-label" data-component-type="toggle" data-component-variant="with-label" class="flex items-center justify-between gap-gutter-md py-gutter-xs cursor-pointer">
+                <span class="font-body text-body-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="body-md">Hardware H.265 GPU encoding</span>
+                <button type="button" role="switch" aria-checked="true" class="switch-btn relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent bg-light-primary dark:bg-dark-primary transition-colors duration-state-change ease-state-change">
+                  <span class="pointer-events-none inline-block h-5 w-5 transform rounded-full bg-light-on-primary dark:bg-dark-on-primary shadow-sm translate-x-5 transition-transform duration-state-change ease-state-change"></span>
+                </button>
+              </label>
+
+              <label data-component-id="toggle-label" data-component-type="toggle" data-component-variant="with-label" class="flex items-center justify-between gap-gutter-md py-gutter-xs cursor-pointer">
+                <span class="font-body text-body-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="body-md">Cap at 60 Hz on battery power</span>
+                <button type="button" role="switch" aria-checked="false" class="switch-btn relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent bg-light-surface-container-highest dark:bg-dark-surface-container-highest transition-colors duration-state-change ease-state-change">
+                  <span class="pointer-events-none inline-block h-5 w-5 transform rounded-full bg-light-surface-container-lowest dark:bg-dark-on-surface shadow-sm translate-x-0 transition-transform duration-state-change ease-state-change"></span>
+                </button>
+              </label>
+            </div>
+          </article>
+        </div>
+
+        <!-- About DESK OX & Reset -->
+        <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="p-gutter-xl rounded-lg bg-light-surface-container-lowest/90 dark:bg-dark-surface-container/85 backdrop-blur-sm border border-light-outline-variant/60 dark:border-dark-outline-variant/60 shadow-sm flex flex-wrap items-center justify-between gap-gutter-md">
+          <div class="flex flex-col gap-gutter-xs">
+            <h2 class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="title-md">About DESK OX</h2>
+            <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums" data-design-text-token="body-sm">
+              Version 2.4.1 (Build 2418) · Windows 11 Virtual Display Driver v1.8
+            </p>
+          </div>
+          <button id="reset-prefs-btn" data-component-id="button-destructive" data-component-type="button" data-component-variant="destructive" type="button" class="px-gutter-md py-gutter-sm rounded bg-light-error-container dark:bg-dark-error-container text-light-on-error-container dark:text-dark-on-error-container hover:opacity-90">
+            <span class="font-label text-label-lg" data-design-text-token="label-lg">Reset Preferences</span>
+          </button>
+        </article>
+      </main>
+    </div>
+  </div>
+
+  <!-- Reset Confirmation Modal -->
+  <dialog id="reset-modal" role="alertdialog" data-component-id="modal-alert" data-component-type="modal" data-component-variant="alert" aria-labelledby="reset-modal-title" class="w-full max-w-md p-gutter-xl rounded-lg bg-light-surface-container-lowest/95 dark:bg-dark-surface-container/95 backdrop-blur-md border border-light-outline-variant/60 dark:border-dark-outline-variant/60 shadow-xl text-light-on-surface dark:text-dark-on-surface">
+    <header class="mb-gutter-sm">
+      <h2 id="reset-modal-title" class="font-headline text-headline-md" data-design-text-token="headline-md">Reset all preferences?</h2>
+    </header>
+    <div class="mb-gutter-xl">
+      <p class="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="body-md">This restores default display and encoder settings. Paired devices will remain saved.</p>
+    </div>
+    <footer class="flex items-center justify-end gap-gutter-sm">
+      <button id="cancel-reset" type="button" class="px-gutter-md py-gutter-sm rounded border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface">
+        <span class="font-label text-label-lg" data-design-text-token="label-lg">Cancel</span>
+      </button>
+      <button id="confirm-reset" type="button" class="px-gutter-md py-gutter-sm rounded bg-light-error dark:bg-dark-error text-light-on-error dark:text-dark-on-error">
+        <span class="font-label text-label-lg" data-design-text-token="label-lg">Reset</span>
+      </button>
+    </footer>
+  </dialog>
+
+  <script>
+    (function () {
+      function setTheme(dark) {
+        if (dark) document.documentElement.classList.add('dark');
+        else document.documentElement.classList.remove('dark');
+        try { localStorage.setItem('deskox-theme', dark ? 'dark' : 'light'); } catch (e) {}
+      }
+
+      var themeBtn = document.getElementById('theme-toggle-btn');
+      if (themeBtn) themeBtn.addEventListener('click', function () { setTheme(!document.documentElement.classList.contains('dark')); });
+      document.getElementById('set-light-theme').addEventListener('click', function () { setTheme(false); });
+      document.getElementById('set-dark-theme').addEventListener('click', function () { setTheme(true); });
+
+      document.querySelectorAll('.switch-btn').forEach(function (sw) {
+        sw.addEventListener('click', function () {
+          var checked = sw.getAttribute('aria-checked') === 'true';
+          var next = !checked;
+          sw.setAttribute('aria-checked', String(next));
+          var thumb = sw.querySelector('span');
+          if (next) {
+            sw.classList.remove('bg-light-surface-container-highest', 'dark:bg-dark-surface-container-highest');
+            sw.classList.add('bg-light-primary', 'dark:bg-dark-primary');
+            thumb.classList.remove('translate-x-0');
+            thumb.classList.add('translate-x-5');
+          } else {
+            sw.classList.remove('bg-light-primary', 'dark:bg-dark-primary');
+            sw.classList.add('bg-light-surface-container-highest', 'dark:bg-dark-surface-container-highest');
+            thumb.classList.remove('translate-x-5');
+            thumb.classList.add('translate-x-0');
+          }
+        });
+      });
+
+      var resetModal = document.getElementById('reset-modal');
+      document.getElementById('reset-prefs-btn').addEventListener('click', function () { resetModal.showModal(); });
+      document.getElementById('cancel-reset').addEventListener('click', function () { resetModal.close(); });
+      document.getElementById('confirm-reset').addEventListener('click', function () { resetModal.close(); });
+    })();
+  </script>
+
+
+</body></html>

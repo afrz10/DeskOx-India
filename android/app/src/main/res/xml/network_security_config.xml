@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Local LAN Desk Ox background services may use ws:// on private RFC1918 subnets.
+  All application payloads are encrypted end-to-end with ECDH P-256 + HKDF-SHA256 + AES-256-GCM.
+  wss:// TLS works transparently when deployed behind HTTPS/TLS.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

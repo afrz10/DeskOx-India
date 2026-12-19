@@ -1,0 +1,16 @@
+{
+  "name": "desk-ox-windows",
+  "version": "0.1.0",
+  "description": "Desk Ox Windows automotive infotainment desktop client (Electron)",
+  "main": "dist-electron/main.js",
+  "scripts": {
+    "build:electron": "tsc -p tsconfig.electron.json",
+    "start": "npm run build:electron && electron .",
+    "dist": "npm run build:electron && electron-builder --win"
+  },
+  "devDependencies": {
+    "electron": "^35.0.0",
+    "electron-builder": "^25.1.8",
+    "typescript": "^5.8.2"
+  }
+}

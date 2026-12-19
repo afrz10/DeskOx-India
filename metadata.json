@@ -1,0 +1,6 @@
+{
+  "name": "Desk Ox",
+  "description": "Cross-platform automotive infotainment ecosystem connecting Windows and Android with encrypted pairing, real-time Wi-Fi WebSocket communication, and automatic reconnection.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
