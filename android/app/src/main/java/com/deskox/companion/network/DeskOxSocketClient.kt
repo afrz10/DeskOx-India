@@ -526,16 +526,18 @@ class DeskOxSocketClient(
         }
     }
 
-    private fun sendEncrypted(payload: JSONObject): Boolean = synchronized(sendLock) {
-        val ws = webSocket ?: return false
-        val key = sessionKey ?: return false
-        return try {
-            sendSeq += 1
-            val env = DeskOxCrypto.encryptEnvelope(key, "c2s", sendSeq, payload)
-            ws.send(env.toString())
-        } catch (e: Exception) {
-            DiagnosticLogger.error("Failed to send encrypted frame: ${e.message}")
-            false
+    private fun sendEncrypted(payload: JSONObject): Boolean {
+        synchronized(sendLock) {
+            val ws = webSocket ?: return false
+            val key = sessionKey ?: return false
+            return try {
+                sendSeq += 1
+                val env = DeskOxCrypto.encryptEnvelope(key, "c2s", sendSeq, payload)
+                ws.send(env.toString())
+            } catch (e: Exception) {
+                DiagnosticLogger.error("Failed to send encrypted frame: ${e.message}")
+                false
+            }
         }
     }
 

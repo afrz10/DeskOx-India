@@ -152,18 +152,20 @@ object DeskOxCrypto {
         publicKeySpkiBase64: String,
         transcript: ByteArray,
         p1363Base64: String,
-    ): Boolean = try {
-        val pubBytes = Base64.decode(publicKeySpkiBase64, Base64.NO_WRAP)
-        val pubKey = KeyFactory.getInstance("EC").generatePublic(X509EncodedKeySpec(pubBytes))
-        val p1363 = Base64.decode(p1363Base64, Base64.NO_WRAP)
-        if (p1363.size != 64) return false
-        val derSig = p1363ToDer(p1363)
-        val verifier = Signature.getInstance("SHA256withECDSA")
-        verifier.initVerify(pubKey)
-        verifier.update(transcript)
-        verifier.verify(derSig)
-    } catch (_: Exception) {
-        false
+    ): Boolean {
+        return try {
+            val pubBytes = Base64.decode(publicKeySpkiBase64, Base64.NO_WRAP)
+            val pubKey = KeyFactory.getInstance("EC").generatePublic(X509EncodedKeySpec(pubBytes))
+            val p1363 = Base64.decode(p1363Base64, Base64.NO_WRAP)
+            if (p1363.size != 64) return false
+            val derSig = p1363ToDer(p1363)
+            val verifier = Signature.getInstance("SHA256withECDSA")
+            verifier.initVerify(pubKey)
+            verifier.update(transcript)
+            verifier.verify(derSig)
+        } catch (_: Exception) {
+            false
+        }
     }
 
     fun deriveSessionKey(
